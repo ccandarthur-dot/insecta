@@ -6,14 +6,12 @@
 
 ## 怎麼玩
 
-- 試玩版（照順序解鎖地區）：https://ccandarthur-dot.github.io/insecta/
-- 全開放版（八區都打開）：https://ccandarthur-dot.github.io/insecta/all.html
+- 網址：https://ccandarthur-dot.github.io/insecta/
+
+一開始只開第一區「市區」，其他區蓋著霧；每區找到八成的蟲才會開下一區。
 
 電腦與手機瀏覽器都能玩。用暱稱加 4 位數字密碼登入，就能把進度存到雲端，換裝置繼續玩。
 
 ## 檔案
 
-- `index.html`：試玩版
-- `all.html`：全開放版
-
-兩個檔都是單一檔案，不需要另外安裝或建置。
+- `index.html`：遊戲本體（單一檔案，不需要另外安裝或建置）

@@ -232,7 +232,9 @@ html.bookon #keep{opacity:0!important;pointer-events:none!important}
 /* 雲端存檔小框（site/save/cloudsave.js，只在自己的網址出現）：開台灣全圖時收起來；
    手機上它在小地圖上方，跟「帶回小島」卡、提示字卡會疊到，那兩個出現時先藏起來（不支援 :has 的舊瀏覽器就照舊顯示） */
 body:has(#ov:not([hidden])) #cloudchip,body:has(#ov:not([hidden])) #cloudpanel{display:none}
-@media (max-width:720px){body:has(#keep:not([hidden])) #cloudchip,body:has(#toast:not([hidden])) #cloudchip,body:has(#keep:not([hidden])) #cloudpanel{visibility:hidden}}
+@media (max-width:720px){body:has(#keep:not([hidden])) #cloudchip,body:has(#keep:not([hidden])) #cloudpanel{visibility:hidden}}
+/* 正式版（node build.js release）：台灣全圖下的測試鈕不給玩家看 */
+html.release #rnext,html.release #rreset{display:none!important}
 </style>
 
 <canvas id="stage" tabindex="0" aria-label="尋蟲地圖，可拖曳與縮放"></canvas>
@@ -297,6 +299,7 @@ body:has(#ov:not([hidden])) #cloudchip,body:has(#ov:not([hidden])) #cloudpanel{d
   </div>
 </div>
 
+<script>window.HUNT_RELEASE=1;document.documentElement.classList.add('release')</script>
 <script>/* bootguard.js */
 /* 12/3 有人用手機開是一片黑：載入畫面還在的時候如果程式出錯，把原因寫在載入畫面上（可以截圖回報），不要只剩黑畫面。
    手機比較慢、第一次準備超過 25 秒，也在下面提醒一句不是當掉。這段刻意寫成很舊的瀏覽器也看得懂的寫法。 */
@@ -418,7 +421,19 @@ window.INSECTA_CLOUD = {
 #cloudchip.low{right:auto;left:max(16px,env(safe-area-inset-left,0px))}#cloudchip.low .k{display:none}#cloudchip.low{padding:7px 10px;font-size:12.5px}
 @media (max-height:720px){#cloudpanel.low p.intro{display:none}}
 #cloudpanel.low{right:auto;left:max(12px,env(safe-area-inset-left,0px));width:min(300px,calc(100vw - 24px))}
-html.bookon #cloudpanel{opacity:0;pointer-events:none}`;
+html.bookon #cloudpanel{opacity:0;pointer-events:none}
+/* 沒登入時要一眼看得到：金色實底、字大一點，剛進遊戲亮三下 */
+#cloudchip.out{background:var(--gold,#c9a24a)!important;border-color:var(--gold,#c9a24a)!important;color:var(--ink,#0f0b0a);padding:9px 15px 10px 14px;font-size:15px;align-items:center;gap:10px;animation:clpulse 1.6s ease-in-out .8s 3}
+#cloudchip.out .k{color:rgba(15,11,10,.7)}
+#cloudchip.out .dot{display:none}
+#cloudchip.out .ic{width:16px;height:16px;flex:none}
+#cloudchip.out .sub{display:block;margin-top:2px;font:500 11px/1.2 var(--body,sans-serif);letter-spacing:.04em;color:rgba(15,11,10,.72)}
+#cloudchip.out .tx{display:flex;flex-direction:column;align-items:flex-start;line-height:1.15}
+#cloudchip.out:hover{background:#dcb860!important;border-color:#dcb860!important}
+#cloudchip.out::before,#cloudchip.out::after{background:var(--gold,#c9a24a);border-color:var(--ink,#0f0b0a)}
+@keyframes clpulse{0%,100%{box-shadow:0 0 0 1px rgba(0,0,0,.6),0 8px 30px rgba(0,0,0,.55)}50%{box-shadow:0 0 0 1px rgba(0,0,0,.6),0 0 0 6px rgba(201,162,74,.35),0 0 26px rgba(201,162,74,.65)}}
+@media (prefers-reduced-motion:reduce){#cloudchip.out{animation:none}}
+#cloudchip.out.low{padding:8px 12px 9px 11px;font-size:14px}`;
 
   let chip, panel, mode = '', status = '', statusWarn = false, busy = false, holding = false;   // holding：正在問要用哪份、或正要換成雲端那份，先別自動上傳
 
@@ -433,6 +448,9 @@ html.bookon #cloudpanel{opacity:0;pointer-events:none}`;
     panel.setAttribute('role', 'dialog'); panel.setAttribute('aria-label', '登入存檔');
     document.body.append(chip, panel);
     place(); addEventListener('resize', place);
+    // 提示字卡出現、消失或換大小時重新排一次
+    const tst = document.getElementById('toast');
+    if (tst && window.MutationObserver) new MutationObserver(() => requestAnimationFrame(place)).observe(tst, { attributes: true, childList: true, characterData: true, subtree: true });
     if (window.visualViewport) { visualViewport.addEventListener('resize', place); visualViewport.addEventListener('scroll', place); }
     panel.addEventListener('focusin', () => setTimeout(place, 50)); panel.addEventListener('focusout', () => setTimeout(place, 50));
     document.addEventListener('keydown', e => { if (e.key === 'Escape' && !panel.hidden && mode !== 'choose' && mode !== 'busy') closePanel(); });
@@ -445,8 +463,16 @@ html.bookon #cloudpanel{opacity:0;pointer-events:none}`;
     const narrow = innerWidth <= 720;
     chip.classList.toggle('low', narrow); panel.classList.toggle('low', narrow);
     if (narrow) {
-      const mini = document.getElementById('mini');
-      const bottom = mini ? innerHeight - mini.getBoundingClientRect().top + 12 : 16;
+      // 疊在小地圖上方；左下有提示字卡時再往上讓開，不被蓋住也不蓋住它
+      let top = innerHeight - 4;
+      const cw = chip.offsetWidth || 160, x0 = 0, x1 = 16 + cw + 8;
+      for (const id of ['mini', 'toast']) {
+        const e = document.getElementById(id);
+        if (!e || e.hidden || getComputedStyle(e).display === 'none') continue;
+        const r = e.getBoundingClientRect();
+        if (r.height && r.right > x0 && r.left < x1 && r.top > innerHeight * .3) top = Math.min(top, r.top);
+      }
+      const bottom = innerHeight - top + 12;
       chip.style.top = 'auto'; chip.style.bottom = bottom + 'px';
       // 手機：面板從小框上方往上開，最高到畫面頂端 12px，再高就在面板裡捲動；
       // 正在輸入時（鍵盤叫出來，可見範圍變小）改貼著可見範圍的上緣往下開
@@ -474,12 +500,18 @@ html.bookon #cloudpanel{opacity:0;pointer-events:none}`;
   }
   function paintChip() {
     const on = loggedIn();
+    chip.classList.toggle('out', !on);
     chip.classList.toggle('ok', on && !statusWarn);
     chip.classList.toggle('busy', busy);
-    const name = on ? esc(meta.name || '玩家') : (meta.name ? '重新登入' : '登入存檔');
-    const st = on ? (status || '已登入') : '';
-    chip.innerHTML = `<span class="k">PLAYER</span><span class="dot"></span><b>${name}</b>` + (st ? `<span class="st${statusWarn ? ' warn' : ''}">${esc(st)}</span>` : '');
-    chip.title = on ? '雲端存檔：' + st : '用暱稱登入，進度會存到雲端';
+    if (on) {
+      const st = status || '已登入';
+      chip.innerHTML = `<span class="k">PLAYER</span><span class="dot"></span><b>${esc(meta.name || '玩家')}</b><span class="st${statusWarn ? ' warn' : ''}">${esc(st)}</span>`;
+      chip.title = '雲端存檔：' + st;
+    } else {
+      const again = !!meta.name;
+      chip.innerHTML = `<svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 12.5h7.2a2.8 2.8 0 0 0 .4-5.57A4 4 0 0 0 4.3 6.1 3.2 3.2 0 0 0 4.5 12.5z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path d="M8 11V7.6M6.4 9.1 8 7.5l1.6 1.6" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="tx"><b>${again ? '重新登入' : '登入存檔'}</b><span class="sub">${again ? '登入才會繼續存進度' : '登入就能存進度'}</span></span>`;
+      chip.title = '用暱稱和 4 位數字密碼登入，進度會存到雲端，換裝置也能接著玩';
+    }
     requestAnimationFrame(place);
   }
   function setStatus(s, warn) { status = s; statusWarn = !!warn; paintChip(); if (!panel.hidden && mode === 'me') render('me'); }
@@ -4344,6 +4376,8 @@ function regionCity(){const EX=[-2000,-2080,4100,2400],S=Region(0,EX,303),{add,r
   const kind=q=>q[1]<HARB_Y?'h':rvD(q[0],q[1])<440||S.inC(q[0],q[1])<260?'r':'s',segs={h:[],s:[]};   // 海堤在河口和區界前就收成圓頭，不要被切成斜的
   for(const run of S.shore){let cur=null,ck=null,pq=null;for(const q of run){const k=kind(q);if(k!==ck)cur=null;if(k!=='r'){if(!cur){cur=ck&&ck!=='r'&&pq?[pq]:[];segs[k].push(cur)}cur.push(q)}ck=k;pq=q}}
   const pathOf=runs=>{const P=new Path2D();for(const r of runs)r.forEach((q,i)=>i?P.lineTo(q[0],q[1]):P.moveTo(q[0],q[1]));return P},promP=pathOf(segs.s),quayP=pathOf(segs.h);
+  // 海邊草帶的範圍，跟圓頭圓角、寬 2×hw 的筆畫一樣大：每段一個四邊形、每個點一個圓，全部同一個繞向，裁切時就是聯集
+  const capOf=(runs,hw)=>{const P=new Path2D();for(const r of runs){for(let i=1;i<r.length;i++){const[ax,ay]=r[i-1],[bx,by]=r[i],L=Math.hypot(bx-ax,by-ay);if(L<1e-6)continue;const nx=-(by-ay)/L*hw,ny=(bx-ax)/L*hw,Q=[[ax+nx,ay+ny],[bx+nx,by+ny],[bx-nx,by-ny],[ax-nx,ay-ny]];let A=0;for(let k=0;k<4;k++){const p=Q[k],q=Q[(k+1)%4];A+=p[0]*q[1]-q[0]*p[1]}if(A<0)Q.reverse();P.moveTo(Q[0][0],Q[0][1]);for(let k=1;k<4;k++)P.lineTo(Q[k][0],Q[k][1]);P.closePath()}for(const q of r){P.moveTo(q[0]+hw,q[1]);P.arc(q[0],q[1],hw,0,Math.PI*2);P.closePath()}}return P};
   const hs=segs.h.flat(),TIP=hs.reduce((a,q)=>q[1]<a[1]?q:a),nearH=(x,y)=>hs.reduce((a,q)=>Math.hypot(q[0]-x,q[1]-y)<Math.hypot(a[0]-x,a[1]-y)?q:a),HA=hs.reduce((a,q)=>q[0]<a[0]?q:a),HB=hs.reduce((a,q)=>q[0]>a[0]?q:a);
   // 漁港：兩道防波堤圍出港池，碼頭伸出兩條突堤
   const BWW=smooth([[HA[0],HA[1]],[HA[0]-HA[2]*230,HA[1]-HA[3]*230],[TIP[0]-690,TIP[1]-140],[TIP[0]-430,TIP[1]-430],[TIP[0]-140,TIP[1]-520]],6),BWE=smooth([[HB[0],HB[1]],[HB[0]-HB[2]*230,HB[1]-HB[3]*230],[TIP[0]+710,TIP[1]-120],[TIP[0]+470,TIP[1]-420],[TIP[0]+180,TIP[1]-520]],6);
@@ -4353,8 +4387,11 @@ function regionCity(){const EX=[-2000,-2080,4100,2400],S=Region(0,EX,303),{add,r
   const texA=S.tex((x,y)=>{const n=fbm(x/80,y/80,3)*2-1;return[60,64,78].map(v=>v*(1+n*.12))}),texG=S.tex((x,y)=>{const n=fbm(x/170+3,y/170+7,3)*2-1,m=fbm(x/46,y/46,2)*2-1;return[88,146,70].map((v,i)=>v*(1+n*.15+m*.05)*(i===0?1+n*.12:1))});
   const xEast=y=>{let x=3270;while(x<EX[2]&&urb(x,y,60,60))x+=20;return x-20},xWest=()=>-970;
   S.ground=(g,s)=>{const lw=Math.max(2.2,1/s);
+    const GP=Rb=>Rb()<.5?'rgba(52,108,54,.4)':'rgba(170,198,92,.34)',GS=Rb=>Rb()<.5?'rgba(44,92,46,.5)':'rgba(182,206,100,.42)';
+    const grassIn=P=>{const v=S._view,m=140,inV=v?(x,y)=>x>v[0]-m&&x<v[2]+m&&y>v[1]-m&&y<v[3]+m:()=>true;g.save();g.clip(P);S.drawTex(g,texG);
+      S.PP(g,(x,y,Rb)=>{const c=GP(Rb);return inV(x,y)?c:null},61,6400,{r0:18,r1:50});S.PS(g,(x,y,Rb)=>{const c=GS(Rb);return inV(x,y)?c:null},62,560);g.restore()};
     // ---- 底：草地（公園、綠帶、區外） ----
-    S.drawTex(g,texG);S.PP(g,(x,y,Rb)=>Rb()<.5?'rgba(52,108,54,.4)':'rgba(170,198,92,.34)',61,6400,{r0:18,r1:50});S.PS(g,(x,y,Rb)=>Rb()<.5?'rgba(44,92,46,.5)':'rgba(182,206,100,.42)',62,560);
+    S.drawTex(g,texG);S.PP(g,(x,y,Rb)=>GP(Rb),61,6400,{r0:18,r1:50});S.PS(g,(x,y,Rb)=>GS(Rb),62,560);
     g.save();g.clip(S.coast);g.clip(S.cell);
     // ---- 柏油 ----
     g.save();g.beginPath();g.rect(PARKX,QUAYY,EX[2]-PARKX,1772-QUAYY);g.rect(RX[4][0],1772,RX[4][1]-RX[4][0],700);g.clip();S.drawTex(g,texA);
@@ -4444,18 +4481,20 @@ function regionCity(){const EX=[-2000,-2080,4100,2400],S=Region(0,EX,303),{add,r
     // ---- 海邊：綠帶、海堤步道、漁港碼頭 ----
     g.save();g.clip(S.coast);g.clip(S.cell);g.lineJoin='round';g.lineCap='butt';
     {const band=(x,y)=>{const d=S.cD(x,y);return d>0&&d<180&&y>HARB_Y+30&&rvD(x,y)>330&&S.inC(x,y)>120};
-      g.strokeStyle='rgba(22,48,28,.85)';g.lineWidth=412+lw*1.6;g.stroke(promP);g.lineCap='round';g.strokeStyle='#5f9642';g.lineWidth=412;g.stroke(promP);
+      g.strokeStyle='rgba(22,48,28,.85)';g.lineWidth=412+lw*1.6;g.stroke(promP);g.lineCap='round';grassIn(S._bandP||(S._bandP=capOf(segs.s,206)));
       S.PP(g,(x,y,Rb)=>band(x,y)?(Rb()<.5?'rgba(44,96,46,.5)':'rgba(160,190,86,.42)'):null,181,1700,{r0:10,r1:24});S.PS(g,(x,y,Rb)=>band(x,y)?(Rb()<.5?'rgba(40,84,40,.5)':'rgba(176,200,96,.45)'):null,182,420);
       // 河濱小路北段被海邊步道的草帶（promP）蓋住了，草帶畫完再補畫北段（同一條線、同一組亂數）
       {const yC=S.ppath[0][1]+290;g.save();g.beginPath();g.rect(EX[0]-500,-3000,9000,yC+3000);g.clip();dirtRoad(g,S.ppath,26,lw,{seed:4});g.restore()}
       // 街道走到綠帶前就方頭收尾，街口到海堤步道之間補成草地（跟草帶連成一片），再由一條垂直海岸的人行步道接過去（步道在海堤步道畫完後才畫）
       // 12/2 使用者抓到：以前把整條街寬鋪成磚斜切過草帶，草帶被切成尖角，看起來像破圖。範圍在建區時算好（S._lanes、S._foot）
       const EDG='rgba(20,14,26,.6)',ri=(L,a,b)=>L.vert?[a,b]:[b,a];
-      for(const L of S._lanes){const[x0,y0]=ri(L,L.a0,L.b0),[x1,y1]=ri(L,L.a1,L.b1);g.fillStyle='#5f9642';g.fillRect(x0,y0,x1-x0,y1-y0);
+      const LR=S._lanes.map(L=>{const[x0,y0]=ri(L,L.a0,L.b0),[x1,y1]=ri(L,L.a1,L.b1);return[Math.min(x0,x1),Math.min(y0,y1),Math.abs(x1-x0),Math.abs(y1-y0)]});
+      {const P=new Path2D();for(const r of LR)P.rect(r[0],r[1],r[2],r[3]);grassIn(P)}
+      for(const L of S._lanes){const li=S._lanes.indexOf(L),me=LR[li];g.save();for(const r of LR.slice(li+1)){if(!(r[0]<me[0]+me[2]&&me[0]<r[0]+r[2]&&r[1]<me[1]+me[3]&&me[1]<r[1]+r[3]))continue;const X=new Path2D();X.rect(-1e5,-1e5,2e5,2e5);X.rect(r[0],r[1],r[2],r[3]);g.clip(X,'evenodd')}
         g.strokeStyle='rgba(22,48,28,.85)';g.lineWidth=lw*1.4;g.lineCap='butt';g.beginPath();{const[ax,ay]=ri(L,L.a0,L.end),[bx,by]=ri(L,L.a1,L.end);g.moveTo(ax,ay);g.lineTo(bx,by)}
         // 兩側只在草帶外面那段畫邊（草帶裡面跟草帶連成一片）
         for(const a of[L.a0,L.a1]){let on=false;for(let b=L.end;L.inl>0?b>=L.b0:b<=L.b1;b-=L.inl*4){const[x,y]=ri(L,a,b),out=S.cD(x,y)>204;if(out&&!on){g.moveTo(x,y);on=true}else if(out)g.lineTo(x,y);else break}}
-        g.stroke()}
+        g.stroke();g.restore()}
       g.strokeStyle=INK;g.lineWidth=208+lw*2;g.stroke(promP);g.strokeStyle=PV;g.lineWidth=208;g.stroke(promP);g.strokeStyle='rgba(60,50,44,.16)';g.setLineDash([60,90,30,120]);g.stroke(promP);g.setLineDash([]);
       g.strokeStyle=INK;g.lineWidth=50+lw*2;g.stroke(promP);g.strokeStyle='#cfcabc';g.lineWidth=50;g.stroke(promP);g.strokeStyle='#e4dfd0';g.lineWidth=28;g.stroke(promP);g.strokeStyle='rgba(40,36,44,.3)';g.lineWidth=50;g.setLineDash([2,44]);g.stroke(promP);g.setLineDash([]);
       // 人行步道：從街口穿過草地接到海堤步道，磚面直接連上步道（兩側邊線畫到步道邊為止）
@@ -7623,8 +7662,8 @@ const no2=i=>'REGION '+String(i+1).padStart(2,'0');
 function setTitle(i){if(i===curReg)return;curReg=i;const r=REG[i];$('tno').textContent=no2(i);$('ten').textContent=r.en;$('tzh').textContent=r.zh;const el=$('title');el.classList.remove('pop');void el.offsetWidth;el.classList.add('pop');miniKey=''}
 function renderRegions(){const all=opened>=REG.length;$('ropen').textContent=opened;$('rnext').hidden=all;$('rreset').textContent=all?'只留第一區':'全部開放';if(window.OV6)OV6.render(opened,curReg)}
 function setOpened(n){opened=clamp(n,1,8);clearTiles();inflight=null;miniImg=null;miniKey='';save();renderRegions()}
-$('rnext').onclick=()=>{if(opened>=REG.length)return;setOpened(opened+1);toast('「'+REG[opened-1].zh+'」開放了')};
-$('rreset').onclick=()=>{if(opened>=REG.length){setOpened(1);toast('只留第一區開放（已經抓到的蟲還記得）');if(locked(act))goRegion(0)}else{setOpened(REG.length);toast('八區全部開放')}};
+$('rnext').onclick=()=>{if(window.HUNT_RELEASE||opened>=REG.length)return;setOpened(opened+1);toast('「'+REG[opened-1].zh+'」開放了')};
+$('rreset').onclick=()=>{if(window.HUNT_RELEASE)return;if(opened>=REG.length){setOpened(1);toast('只留第一區開放（已經抓到的蟲還記得）');if(locked(act))goRegion(0)}else{setOpened(REG.length);toast('八區全部開放')}};
 // 各區的起始位置（世界座標）：舊場景的入口一帶
 const START=REG.map((r,i)=>{const s=(window.REGION_START6||{})[r.id];return s?[r.core[0]+s[0],r.core[1]+s[1],s[2]||1.2]:[r.core[0]+1300,r.core[1]+825,1.2]});
 async function ensureRegions(step){const i=pendingRegion();if(i<0)return;if(step)step('正在整理「'+REG[i].zh+'」');await tick();await tick();buildRegion(i)}
@@ -7739,7 +7778,9 @@ function gateShow(h){const el=$('gate');if(!h){if(gate){gate=null;el.hidden=true
   el.hidden=false;el.classList.toggle('lock',lk);el.disabled=lk;$('gno').textContent=no2(h.j);$('gzh').textContent=lk?REG[h.j].zh+'　還沒開放':'前往　'+REG[h.j].zh;$('toast').classList.add('up')}
 $('gate').onclick=()=>{if(gate&&!locked(gate.j))goRegion(gate.j,false,[gate.x,gate.y])};
 (async()=>{resize();lockSig=tileSig();renderRegions();requestAnimationFrame(frame);
-  const q=new URLSearchParams(location.search);if(q.has('open'))opened=clamp(+q.get('open')|0,1,8);if(window.HUNT_ALL)opened=8;lockSig=tileSig();
+  const q=new URLSearchParams(location.search);if(q.has('open')&&!window.HUNT_RELEASE)opened=clamp(+q.get('open')|0,1,8);
+  // 正式版：存檔裡的「開到第幾區」可能是以前按測試鈕開的，開機時照真的抓到的蟲重算（第一區永遠開，前一區抓夠才開下一區），比存的少就壓回去；雲端拿回來的存檔也走這裡
+  if(window.HUNT_RELEASE&&H&&H.state){const st=H.state(),f=i=>((st.found&&st.found[i])||[]).length;let n=1;while(n<REG.length&&f(n-1)>=H.NEED(n-1))n++;if(opened>n)opened=n}if(window.HUNT_ALL)opened=8;lockSig=tileSig();
   let first=q.has('r')?clamp(+q.get('r')|0,0,7):(saved&&saved.x?Wd.cellAt(saved.x,saved.y):0);if(q.has('r'))saved=null;if(locked(first))first=0;
   $('lstep').textContent='正在準備';if(!q.has('noworker'))await startWorker();
   await goRegion(first,true)})();
