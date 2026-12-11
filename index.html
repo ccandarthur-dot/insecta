@@ -45,6 +45,9 @@ kbd{font:500 10px var(--body);color:var(--mute);border:1px solid rgba(234,223,19
 #mini .cap{flex-direction:column;align-items:stretch}
 #mini .cap{display:flex;justify-content:space-between;align-items:center;gap:6px;margin-top:7px}
 #mini .cap button,#ovbar button{background:transparent;color:var(--gold);border:1px solid rgba(201,162,74,.45);padding:4px 8px;font:500 11.5px var(--body);letter-spacing:.08em;cursor:pointer}
+#mini .cap{align-items:stretch}
+#mini .cap #islebtn{color:var(--bone,#eadfc4);border-color:var(--gold);background:rgba(201,162,74,.16)}
+#mini .cap #islebtn:hover{background:rgba(201,162,74,.28)}
 #mini .cap button[aria-pressed="false"]{color:var(--mute);border-color:rgba(234,223,196,.2)}
 
 #zoom{right:max(16px,env(safe-area-inset-right,0px));bottom:calc(16px + env(safe-area-inset-bottom,0px));display:flex;flex-direction:column;padding:6px;gap:6px}
@@ -235,6 +238,12 @@ body:has(#ov:not([hidden])) #cloudchip,body:has(#ov:not([hidden])) #cloudpanel{d
 @media (max-width:720px){body:has(#keep:not([hidden])) #cloudchip,body:has(#keep:not([hidden])) #cloudpanel{visibility:hidden}}
 /* 正式版（node build.js release）：台灣全圖下的測試鈕不給玩家看 */
 html.release #rnext,html.release #rreset{display:none!important}
+
+/* 窄螢幕：提示字卡改從小地圖右邊開始，才不會蓋到小地圖下面的「我的小島」等按鈕；手機再抬到右下放大縮小鈕和「前往」鈕的上面 */
+@media (max-width:900px){#toast{left:calc(176px + env(safe-area-inset-left,0px));transform:none;max-width:calc(100vw - 176px - 104px)}}
+@media (max-width:820px){#toast,#toast.up{left:calc(126px + env(safe-area-inset-left,0px));max-width:calc(100vw - 126px - 16px - 30px);bottom:calc(144px + env(safe-area-inset-bottom,0px))}}
+@media (max-width:820px) and (min-width:361px){#gate{left:calc(126px + (100vw - 126px - 78px) / 2)}}
+@media (max-width:820px) and (max-height:500px){#toast{bottom:calc(78px + env(safe-area-inset-bottom,0px));max-width:calc(100vw - 126px - 78px - 30px)}#toast.up{bottom:calc(74px + env(safe-area-inset-bottom,0px));max-width:calc(100vw - 126px - 78px - 30px)}}
 </style>
 
 <canvas id="stage" tabindex="0" aria-label="尋蟲地圖，可拖曳與縮放"></canvas>
@@ -250,7 +259,7 @@ html.release #rnext,html.release #rreset{display:none!important}
 
 <div class="frame" id="mini">
   <canvas id="minimap" width="180" height="300" tabindex="0" aria-label="整座島的小地圖，點一下移動到該處"></canvas>
-  <div class="cap"><button id="ovbtn" type="button">台灣全圖 <kbd>M</kbd></button><button id="lbbtn" type="button" aria-pressed="true">地名 <kbd>L</kbd></button></div>
+  <div class="cap"><button id="islebtn" type="button" title="打開我的小島，看帶回來的蟲">我的小島 <kbd>I</kbd></button><button id="ovbtn" type="button">台灣全圖 <kbd>M</kbd></button><button id="lbbtn" type="button" aria-pressed="true">地名 <kbd>L</kbd></button></div>
 </div>
 
 <div class="frame" id="zoom">
@@ -262,7 +271,7 @@ html.release #rnext,html.release #rreset{display:none!important}
 <button class="frame" id="bookbtn" type="button" title="打開收集冊（B）"><span class="k">COLLECTION</span><b>收集冊</b><span class="ct"><span class="roll" id="bkcnt"><b>0</b></span><span class="of">/ 105</span></span></button>
 <iframe id="bookf" title="收集冊" tabindex="-1"></iframe>
 
-<div class="frame" id="help"><b>點一下</b> 用網子抓蟲　<b>拖曳</b> 移動　<b>滾輪</b> 縮放　<b>Z</b> 蟲的範圍　<b>H</b> 提示　<b>B</b> 收集冊　<b>M</b> 台灣全圖　<b>Enter</b> 前往鄰區</div>
+<div class="frame" id="help"><b>點一下</b> 用網子抓蟲　<b>拖曳</b> 移動　<b>滾輪</b> 縮放　<b>Z</b> 蟲的範圍　<b>H</b> 提示　<b>B</b> 收集冊　<b>M</b> 台灣全圖　<b>I</b> 我的小島　<b>Enter</b> 前往鄰區</div>
 <div class="frame" id="toast" role="status" hidden></div>
 <div class="frame" id="keep" role="dialog" aria-labelledby="kq" hidden>
   <div class="kh"><span class="k">MY ISLAND</span><span class="kn" id="kmore"></span></div>
@@ -7716,11 +7725,12 @@ async function jumpTo(x,y){closeOv(true);{const c=Wd.cellAt(x,y);if(c!==act){goR
 function openOv(){if(ovOpen||loading)return;ovOpen=true;$('ov').hidden=false;if(window.OV6){OV6.paint();OV6.render(opened,curReg)}}
 function closeOv(silent){if(!ovOpen)return;ovOpen=false;$('ov').hidden=true;if(!silent)cv.focus({preventScroll:true})}
 $('ovbtn').onclick=()=>ovOpen?closeOv():openOv();$('ovback').onclick=()=>closeOv();
+$('islebtn').onclick=()=>{if(loading||isleOpen||(H&&(H.busy||H.bookOpen)))return;openIsle()};
 $('lbbtn').onclick=()=>{showLabels=!showLabels;$('lbbtn').setAttribute('aria-pressed',showLabels)};
 $('zin').onclick=()=>zoomTo(zt*1.45);$('zout').onclick=()=>zoomTo(zt/1.45);
 
 /* ================= 我的小島 ================= */
-// 「我的小島」是獨立的一頁，大地圖上看不到；只從台灣全圖的清單卡打開 3D 小島（island/3d，build 時整頁嵌進來），關掉就回到原本所在的區
+// 「我的小島」是獨立的一頁：從左下小地圖下的「我的小島」鍵（I）或台灣全圖的清單卡打開 3D 小島（island/3d，build 時整頁嵌進來），關掉就回到原本所在的區
 let isleOpen=false;
 function openIsle(){if(isleOpen)return;if(ovOpen)closeOv(true);isleOpen=true;const f=$('islef');if(window.ISLE_HTML)f.srcdoc=window.ISLE_HTML;else f.src='../../island/3d/dist/my-island.html';
   $('isle').hidden=false;anim=null;vel=[0,0];keys.clear();setTimeout(()=>{try{f.focus()}catch(e){}},60)}
@@ -7753,7 +7763,7 @@ addEventListener('keydown',e=>{if(e.target.tagName==='INPUT'||e.metaKey||e.ctrlK
   if(H&&(H.busy||H.bookOpen)){if(k==='Escape'&&H.bookOpen)H.closeBook();return}if(k==='b'&&H&&!ovOpen&&!loading){H.openBook();return}
   if(k==='Enter'&&gate&&!ovOpen&&!loading&&document.activeElement!==$('gate')){$('gate').click();return}
   if(k==='m'){ovOpen?closeOv():openOv();e.preventDefault();return}if(k==='Escape'){if(ovOpen)closeOv();return}if(ovOpen)return;
-  if(k==='l'){$('lbbtn').click();return}if(k==='z'&&H){H.toggleZones();return}if(k==='h'&&H){H.giveHint();return}if(k==='+'||k==='='){zoomTo(zt*1.3);return}if(k==='-'||k==='_'){zoomTo(zt/1.3);return}
+  if(k==='l'){$('lbbtn').click();return}if(k==='i'){$('islebtn').click();return}if(k==='z'&&H){H.toggleZones();return}if(k==='h'&&H){H.giveHint();return}if(k==='+'||k==='='){zoomTo(zt*1.3);return}if(k==='-'||k==='_'){zoomTo(zt/1.3);return}
   if(['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','a','d','w','s'].includes(k)&&(document.activeElement===cv||document.activeElement===document.body)){keys.add(k);e.preventDefault()}});
 addEventListener('keyup',e=>{keys.delete(e.key.length===1?e.key.toLowerCase():e.key)});addEventListener('blur',()=>keys.clear());
 addEventListener('resize',resize);
